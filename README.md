@@ -2,17 +2,20 @@
 
 Browser-based 3D open-world racing game. Three.js + TypeScript + Vite.
 
-[![PLAY](https://img.shields.io/badge/PLAY-Nexora%20Drive-brightgreen?style=plastic&logo=netlify)](https://nexora-drive.netlify.app)
-
+<div align="center">
+    [![PLAY](https://img.shields.io/badge/PLAY-Nexora%20Drive-brightgreen?style=plastic&logo=netlify)](https://nexora-drive.netlify.app) [![PLAY](https://img.shields.io/badge/PLAY-Nexora%20Drive-brightgreen?style=plastic&logo=cloudflared)](https://nexora-drive.nexora-drive.workers.dev)
+</div>
 ## Play
 
-Play my game on [Nexora Drive](https://nexora-drive.netlify.app)
-Or Run your own in your terminal:
-**Depends: **
-1. nodejs
-2. typescript
+Play my game on [Nexora Drive](https://nexora-drive.netlify.app) and [Cloudflared Nexora-Drive](https://nexora-drive.nexora-drive.workers.dev)
 
-Full command:
+Or self-hosted your self in your terminal:
+
+# Depends:
+  1. nodejs
+  2. typescript
+
+# Full command:
 ```Command
 # Build first
 npm run build
