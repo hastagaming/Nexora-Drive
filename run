@@ -1,0 +1,12 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -uo pipefail
+
+echo "Building the structure, please wait while its build..."
+if ! npm run build; then
+  status=$?
+  echo "Build gagal (exit code: $status). npm run dev dibatalkan." >&2
+  exit "$status"
+fi
+
+echo "Build Success, running server..."
+exec npm run dev
