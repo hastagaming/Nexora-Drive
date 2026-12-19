@@ -2,11 +2,16 @@
 set -uo pipefail
 
 echo "Building the structure, please wait while its build..."
-if ! npm run build; then
-  status=$?
-  echo "Build gagal (exit code: $status). npm run dev dibatalkan." >&2
-  exit "$status"
+if ! npm install; then
+  echo "installing dependencies..."
+  echo "depedencies installed, building system..."
+  if ! npm run build; then
+    status=$?
+    echo "Build error (exit code: $status), pls fix or call nexora issues to fix it or fix it your self" >&2
+    exit "$status"
+  fi
 fi
 
 echo "Build Success, running server..."
+
 exec npm run dev
