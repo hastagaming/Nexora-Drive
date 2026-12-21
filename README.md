@@ -1,19 +1,34 @@
-# NEXORA DRIVE
-
-Browser-based 3D open-world racing game. Three.js + TypeScript + Vite.
+<div align="center">
+  <img src="public/favicon.svg"/>
+  <div align="center">
+    <h1>NEXORA DRIVE</h1>
+    <p align=center">Browser-based 3D open-world racing game. Three.js + TypeScript + Vite.</p>
+  </div>
+  <p align="center">
+    <strong>Version:</strong> <!-- VERSION -->1.1<!-- /VERSION -->
+  </p>
+</div>
 
 <div align="center">
-[![PLAY](https://img.shields.io/badge/PLAY-Nexora%20Drive-brightgreen?style=plastic&logo=netlify)](https://nexora-drive.netlify.app) [![PLAY](https://img.shields.io/badge/PLAY-Nexora%20Drive-brightgreen?style=plastic&logo=cloudflared)](https://nexora-drive.nexora-drive.workers.dev)
+  <a href="https://nexora-drive.netlify.app">
+    <img src="https://img.shields.io/badge/PLAY-Nexora%20Drive-brightgreen?style=plastic&logo=netlify" alt="Netlify"/>
+  </a>
+  <a href="https://nexora-drive.nexora-drive.workers.dev">
+    <img src="https://img.shields.io/badge/PLAY-Nexora%20Drive-brightgreen?style=plastic&logo=cloudflared" alt=Cloudflared Pages"/>
+  </a>
 </div>
 
 ## Play
 
 Play my game on:
+
 [Nexora Drive](https://nexora-drive.netlify.app)
-or
+
+or:
+
 [Cloudflared Nexora-Drive](https://nexora-drive.nexora-drive.workers.dev)
 
-Or self-hosted your self in your terminal:
+Or Just self-hosted your self in your terminal:
 
 # Depends:
   1. nodejs 24 or above
@@ -37,7 +52,9 @@ curl https://github.com/hastagaming/Nexora-Drive | bash run
 ## Build Status
 
 <div align="center">
-[![Netlify Status](https://api.netlify.com/api/v1/badges/d1b16748-de43-40b6-88d6-f1e959861d6c/deploy-status)](https://app.netlify.com/projects/nexora-drive/deploys)
+  <a href="https://app.netlify.com/projects/nexora-drive/deploys">
+    <img src="https://api.netlify.com/api/v1/badges/d1b16748-de43-40b6-88d6-f1e959861d6c/deploy-status" alt="Status Netlify"/>
+  </a>
 </div>
 
 ## Controls (desktop)
