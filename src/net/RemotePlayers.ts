@@ -151,7 +151,7 @@ export class RemotePlayers {
           r.phase += dt * (r.swim ? 2.5 + absSpeed * 2.2 : 2 + absSpeed * 1.9);
           const amp = Math.min(1, absSpeed / (r.swim ? 1.6 : 4.2));
           const run = r.swim ? 0 : Math.min(1, Math.max(0, (absSpeed - 2.6) / 2.8));
-          this.humans.set(r.slot, r.x, r.swim ? SWIM_Y : terrainHeight(r.x, r.z)0, r.z, r.yaw, r.phase, Math.max(r.swim ? 0.5 : 0, amp), run, r.swim ? -1 : 0);
+          this.humans.set(r.slot, r.x, r.swim ? SWIM_Y : terrainHeight(r.x, r.z), r.z, r.yaw, r.phase, Math.max(r.swim ? 0.5 : 0, amp), run, r.swim ? -1 : 0);
         }
         r.tag.position.set(r.x, r.swim ? -0.8 : 2.5, r.z);
       }
