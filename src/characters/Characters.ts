@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Vehicle } from "../vehicle/Vehicle";
 import type { BodyColors } from "./RagdollSystem";
+import type { HumanLook } from "./HumanRenderer";
 import { TOWNS } from "../world/Towns";
 import { ISLAND_CX, ISLAND_HALF } from "../world/MapData";
 
@@ -18,6 +19,7 @@ export interface CharacterDef {
   startYaw: number;
   startMode: CharacterMode;
   startMoney: number;
+  look: HumanLook;
 }
 
 export const CHARACTERS: readonly CharacterDef[] = [
@@ -27,6 +29,7 @@ export const CHARACTERS: readonly CharacterDef[] = [
     role: "Street racer",
     color: "#2b6fff",
     colors: { shirt: 0x2b6fff, skin: 0xe0b48f, pants: 0x23262b },
+    look: { height: 1.02, width: 1.0, hair: 0x1b1410, hairStyle: 0, outfit: 0 },
     vehicleId: "nexora-s1",
     startX: 0,
     startZ: -90,
@@ -40,6 +43,7 @@ export const CHARACTERS: readonly CharacterDef[] = [
     role: "Smuggler",
     color: "#e84393",
     colors: { shirt: 0xc9588a, skin: 0xc68c5f, pants: 0x1f2f4a },
+    look: { height: 0.95, width: 0.93, hair: 0x120d0a, hairStyle: 2, outfit: 2 },
     vehicleId: "nexora-drifter",
     startX: -1500,
     startZ: 1860,
@@ -53,6 +57,7 @@ export const CHARACTERS: readonly CharacterDef[] = [
     role: "Cargo pilot",
     color: "#27ae60",
     colors: { shirt: 0x3fa66b, skin: 0x8d5a3b, pants: 0x4a4f57 },
+    look: { height: 1.08, width: 1.1, hair: 0x2a1d14, hairStyle: 3, outfit: 1 },
     vehicleId: "nexora-ridge",
     startX: 2100,
     startZ: 1560,

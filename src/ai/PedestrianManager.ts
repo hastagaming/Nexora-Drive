@@ -1,4 +1,5 @@
 import type { HumanRenderer } from "../characters/HumanRenderer";
+import { randomLook } from "../characters/HumanRenderer";
 import { PANTS_COLORS, SHIRT_COLORS, SKIN_COLORS, pickColor } from "../characters/HumanRenderer";
 import type { BodyColors, RagdollSystem } from "../characters/RagdollSystem";
 import type { BloodSystem } from "../fx/BloodSystem";
@@ -81,6 +82,7 @@ export class PedestrianManager {
       };
       const slot = this.startSlot + i;
       this.humans.setColors(slot, colors.shirt, colors.skin, colors.pants);
+      this.humans.setLook(slot, randomLook(this.rng));
       const ped: NpcPed = {
         id: 0,
         slot,

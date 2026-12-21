@@ -33,6 +33,7 @@ export class PoliceOfficers {
     const skins = [0xe0b48f, 0xc68c5f, 0x8d5a3b, 0xf1cfae];
     for (let i = 0; i < capacity; i++) {
       humans.setColors(start + i, 0x1b2a4a, skins[i % skins.length], 0x16213a);
+      humans.setLook(start + i, { height: 1 + (i % 3) * 0.04, width: 1.02, hair: 0x15110d, hairStyle: 3, outfit: 2 });
       humans.hide(start + i);
       this.officers.push({ active: false, x: 0, z: 0, yaw: 0, phase: 0, shootTimer: 1 });
     }

@@ -21,6 +21,7 @@
           <span class="chip" id="hud-clock">09:00</span>
           <span class="chip" id="hud-money">$0</span>
           <span class="chip" id="hud-fps">-- FPS</span>
+          <span class="chip hidden" id="hud-room"></span>
         </div>
 
         <div id="hud-tools">
@@ -143,13 +144,74 @@
         </div>
       </div>
 
-      <div id="overlay-start" class="overlay">
-        <div class="panel">
-          <img class="logo" src="/favicon.svg" alt="NEXORA DRIVE logo" width="72" height="72" />
+      <div id="overlay-start" class="overlay menu">
+        <div class="menu-card">
+          <img class="logo" src="/favicon.svg" width="72" height="72" alt="NEXORA DRIVE logo" />
           <h1>NEXORA DRIVE</h1>
-          <p class="sub">Open-world driving &middot; HDR 64-bit render pipeline</p>
-          <button id="btn-start" class="btn primary">Start Driving</button>
-          <p class="note">Landscape orientation is recommended on mobile.</p>
+          <p class="sub">Open-world driving</p>
+          <div id="menu-main">
+            <button id="menu-load" class="menu-btn"><span>LOAD</span><span id="menu-load-info"></span></button>
+            <button id="menu-single" class="menu-btn primary"><span>SINGLE PLAYER</span></button>
+            <button id="menu-multi" class="menu-btn"><span>MULTIPLAYER</span></button>
+            <button id="menu-community" class="menu-btn"><span>COMMUNITY</span></button>
+            <button id="menu-import" class="menu-btn ghost">Import save file</button>
+            <input id="menu-file" type="file" accept=".json,.nexsave,application/json" class="hidden" />
+          </div>
+          <div id="mp-box" class="hidden">
+            <input id="mp-name" class="mp-input" type="text" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false" />
+            <div class="mp-row">
+              <input id="mp-room" class="mp-input" type="text" maxlength="20" placeholder="Room name (optional)" autocomplete="off" spellcheck="false" />
+              <select id="mp-max" class="mp-input mp-select" aria-label="Max players">
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6" selected>6</option>
+              </select>
+            </div>
+            <button id="mp-create" class="menu-btn primary"><span>CREATE ROOM</span></button>
+            <div class="mp-row">
+              <input id="mp-code" class="mp-input" type="text" maxlength="5" placeholder="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+            </div>
+            <button id="mp-join" class="menu-btn"><span>JOIN ROOM</span></button>
+            <button id="mp-back" class="menu-btn ghost">Back</button>
+            <p id="mp-note" class="note"></p>
+          </div>
+          <p id="menu-note" class="note"></p>
+        </div>
+      </div>
+
+      <div id="lobby" class="hidden">
+        <button id="lobby-back" class="lobby-btn">&larr; Back</button>
+        <div id="lobby-room" class="chip hidden"></div>
+        <div id="lobby-coins" class="chip">0 coins</div>
+        <div id="lobby-left">
+          <div class="lobby-title">CHARACTERS</div>
+          <div id="lobby-list"></div>
+          <div class="lobby-foot">
+            <input id="lobby-name" type="text" maxlength="16" placeholder="Player name" autocomplete="off" spellcheck="false" />
+            <button id="lobby-export" class="lobby-btn small">Save</button>
+          </div>
+        </div>
+        <div id="lobby-name-tag"></div>
+        <div id="lobby-note" class="hidden"></div>
+        <button id="lobby-play" class="play-btn">PLAY</button>
+      </div>
+
+      <div id="community" class="hidden">
+        <div id="community-card">
+          <div id="community-top">
+            <div id="community-tabs"></div>
+            <button id="community-close" class="lobby-btn small">Close</button>
+          </div>
+          <div id="community-status"></div>
+          <div id="community-list"></div>
+          <div id="community-bar">
+            <button id="community-attach" class="lobby-btn small" aria-label="Attach image or video">+</button>
+            <input id="community-input" type="text" maxlength="400" placeholder="Say something..." autocomplete="off"/>
+            <button id="community-send" class="lobby-btn small">Send</button>
+            <input id="community-file" type="file" accept="image/*,video/mp4,video/webm,video/quicktime" class="hidden"/>
+          </div>
         </div>
       </div>
 
@@ -158,6 +220,9 @@
           <h2>Paused</h2>
           <button id="btn-resume" class="btn primary">Resume</button>
           <button id="btn-reset" class="btn">Reset Vehicle</button>
+          <button id="btn-export" class="btn">Save to phone</button>
+          <button id="btn-lobby" class="btn">Exit to lobby</button>
+          <button id="btn-community" class="btn">Community</button>
         </div>
       </div>
 

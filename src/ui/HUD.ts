@@ -77,7 +77,6 @@ export class HUD {
   }
 
   bind(handlers: HudHandlers): void {
-    byId("btn-start").addEventListener("click", () => handlers.onStart());
     byId("btn-resume").addEventListener("click", () => handlers.onResume());
     byId("btn-reset").addEventListener("click", () => handlers.onReset());
   }

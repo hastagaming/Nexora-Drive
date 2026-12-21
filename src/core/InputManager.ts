@@ -34,6 +34,7 @@ export type InputAction =
   | "vehicle7"
   | "vehicle8"
   | "vehicle9"
+  | "camfollow"
   | "characters";
 
 export interface TouchSource {
@@ -67,6 +68,7 @@ const ACTION_KEYS: Readonly<Partial<Record<string, InputAction>>> = {
   Digit7: "vehicle7",
   Digit8: "vehicle8",
   Digit9: "vehicle9",
+  KeyT: "camfollow",
 };
 
 const PREVENT_DEFAULT_KEYS: ReadonlySet<string> = new Set([
@@ -271,6 +273,8 @@ export class InputManager {
   }
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
+    const target = event.target;
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
     if (PREVENT_DEFAULT_KEYS.has(event.code)) event.preventDefault();
     if (event.repeat) return;
     this.keys.add(event.code);

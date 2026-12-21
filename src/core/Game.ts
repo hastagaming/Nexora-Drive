@@ -51,10 +51,21 @@ import { CHARACTERS, SwitchFlight, locationName } from "../characters/Characters
 import type { CharacterState } from "../characters/Characters";
 import { CharacterWheel } from "../ui/CharacterWheel";
 import type { SaveData } from "../storage/SaveManager";
-import { isLand } from "../world/MapData";
+import { distanceToLand, isLand } from "../world/MapData";
+import { MenuUI } from "../ui/MenuUI";
+import { LobbyScene } from "../lobby/LobbyScene";
+import { AVATARS, avatarById } from "../characters/Avatars";
+import { readSeed, setBootIntent, setPendingJoin, takeBootIntent, takePendingJoin, writeSeed } from "../config/GameConfig";
+import { exportSave, parseSaveFile, requestPersistentStorage } from "../storage/SaveExport";
+import { RemotePlayers } from "../net/RemotePlayers";
+import { MultiplayerUI } from "../ui/MultiplayerUI";
+import { NetError, isNetConfigured, makeRoomCode, normalizeCode, openSession } from "../net/Net";
+import type { NetSession } from "../net/Net";
+import { CommunityUI } from "../ui/CommunityUI";
+import type { BootIntent } from "../config/GameConfig";
 import type { InputAction } from "./InputManager";
 
-type GameState = "menu" | "playing" | "paused";
+type GameState = "menu" | "lobby" | "playing" | "paused";
 type Mode = "driving" | "onfoot";
 
 const KIND_PLAYER = 0;
@@ -91,7 +102,7 @@ export class Game {
   private readonly loop: GameLoop;
   private readonly pipeline: RenderPipeline | null;
   private readonly isTouchDevice: boolean;
-  private readonly rng = createRng(20261216);
+  private readonly rng = createRng(readSeed());
   private readonly audio = new AudioManager();
   private readonly save = new SaveManager();
   private readonly missions: MissionManager;
@@ -122,6 +133,18 @@ export class Game {
   private armor = 0;
   private tuned: Vehicle | null = null;
   private currentShop = "";
+  private readonly menu: MenuUI;
+  private readonly remote: RemotePlayers;
+  private readonly mp: MultiplayerUI;
+  private readonly community: CommunityUI;
+  private net: NetSession | null = null;
+  private netTimer = 0;
+  private readonly lobby = new LobbyScene();
+  private readonly ripple: THREE.Mesh;
+  private pendingNew = false;
+  private bootIntent: BootIntent = "menu";
+  private swimWarn = 0;
+  private exportBusy = false;
   private readonly regions: WorldExpansion;
   private readonly peds: PedestrianManager;
   private readonly police: PoliceManager;
@@ -286,6 +309,7 @@ export class Game {
       },
       onComplete: (def, reward, seconds) => {
         this.money += reward;
+        this.save.data.coins += Math.max(5, Math.round(reward / 10));
         const best = this.save.data.bestTimes[def.id];
         if (best === undefined || seconds < best) this.save.data.bestTimes[def.id] = seconds;
         this.persist();
@@ -352,6 +376,56 @@ export class Game {
       },
     });
     this.hud.onPromptClick(() => this.input.trigger("interact"));
+    this.menu = new MenuUI({
+      onLoad: () => this.menuLoad(),
+      onSingle: () => this.menuSingle(),
+      onBack: () => this.lobbyBack(),
+      onPlay: () => this.lobbyPlay(),
+      onPick: (id) => this.pickAvatar(id),
+      onBuy: (id) => this.buyAvatar(id),
+      onName: (name) => this.setPlayerName(name),
+      onExport: () => void this.exportNow(),
+      onImport: (file) => void this.importFile(file),
+    });
+    this.remote = new RemotePlayers(this.scene);
+    this.mp = new MultiplayerUI({
+      onCreate: (name, room, max) => void this.mpCreate(name, room, max),
+      onJoin: (name, code) => void this.mpJoin(name, code),
+    });
+    this.community = new CommunityUI({
+      getIdentity: () => {
+        const d = this.save.data;
+        const avatar = avatarById(d.avatar);
+        return {
+          name: (d.name.trim() || avatar.name).slice(0, 16),
+          avatar: d.avatar,
+        };
+      },
+    });
+
+    document
+      .getElementById("menu-community")
+      ?.addEventListener("click", () => this.community.show());
+
+    document
+      .getElementById("btn-community")
+      ?.addEventListener("click", () => this.community.show());
+
+    const rippleGeometry = new THREE.RingGeometry(0.55, 0.85, 28);
+    rippleGeometry.rotateX(-Math.PI / 2);
+    this.ripple = new THREE.Mesh(
+      rippleGeometry,
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    this.ripple.visible = false;
+    this.scene.add(this.ripple);
+    this.bootIntent = takeBootIntent();
+    document.getElementById("btn-lobby")?.addEventListener("click", () => this.exitToLobby());
+    document.getElementById("btn-export")?.addEventListener("click", () => void this.exportNow());
+    this.input.onAction("camfollow", () => {
+      this.footCamera.autoFollow = !this.footCamera.autoFollow;
+      this.hud.toast(this.footCamera.autoFollow ? "Camera follows you on foot" : "Camera stays where you leave it");
+    });
     this.hud.setVehicleName(this.vehicle.spec.name);
     this.hud.setCameraLabel("Third Person");
     this.hud.setMoney(0);
@@ -384,17 +458,23 @@ export class Game {
 
   private async boot(): Promise<void> {
     await this.save.load();
+    void requestPersistentStorage();
     const data = this.save.data;
-    this.missions.setCompleted(data.completed);
-    this.money = data.money;
     this.audio.musicEnabled = data.settings.music;
-    if (data.settings.quality >= 0 && data.settings.quality < QUALITY_PRESETS.length) {
-      this.applyQuality(data.settings.quality, false);
-    }
+    if (data.settings.quality >= 0 && data.settings.quality < QUALITY_PRESETS.length) this.applyQuality(data.settings.quality, false);
     this.loop.start();
+    this.refreshMenu();
+    if (this.bootIntent === "lobby") this.beginLobby();
+    else if (this.bootIntent === "load") this.menuLoad();
+    const pending = takePendingJoin();
+    if (pending) {
+      this.mp.show();
+      void this.mpJoin(pending.name, pending.code);
+    }
   }
 
   private persist(): void {
+    if (this.net) return;
     this.syncActive();
     const data = this.save.data;
     data.money = this.money;
@@ -475,6 +555,7 @@ export class Game {
     const lookX = this.input.takeLookX();
     const lookY = this.input.takeLookY();
     const looking = this.input.isLooking;
+    if (this.state === "lobby" && lookX !== 0) this.lobby.rotate(lookX);
     this.cameraController.setDragging(looking);
     this.footCamera.setDragging(looking);
     if ((lookX !== 0 || lookY !== 0) && this.state === "playing" && !this.uiLock && !this.mapOrSwitch()) {
@@ -567,6 +648,13 @@ export class Game {
   }
 
   private render(alpha: number, dt: number): void {
+    if (this.state === "lobby") {
+      this.audioFrame.paused = true;
+      this.audio.update(dt, this.audioFrame);
+      this.lobby.update(dt);
+      this.renderer.render(this.lobby.scene, this.lobby.camera);
+      return;
+    }
     const a = this.state === "playing" ? alpha : 1;
     this.clock += dt;
     const driving = this.mode === "driving";
@@ -595,6 +683,9 @@ export class Game {
     this.props.commit();
     this.foot.visible = !driving && !this.dead && this.ragHandle < 0 && this.transition === null;
     this.foot.draw(this.humans, 0);
+    this.updateRipple();
+    this.remote.update(dt);
+    this.pumpNet(dt);
     this.drawInactive();
     if (this.transition) this.transition.draw(this.humans, 0);
     this.humans.commit();
@@ -611,7 +702,7 @@ export class Game {
       this.cameraController.update(this.vehicle, dt, colliders);
       this.focus.copy(this.vehicle.group.position);
     } else {
-      this.footCamera.update(camera, this.foot.x, this.foot.z, this.foot.yaw, dt, colliders, Math.abs(this.foot.speed));
+      this.footCamera.update(camera, this.foot.x, this.foot.z, this.foot.yaw, dt, colliders, Math.abs(this.foot.speed), this.foot.cameraY);
       this.focus.set(this.foot.x, 0, this.foot.z);
     }
 
@@ -709,6 +800,7 @@ export class Game {
       for (const air of this.police.airPositions()) list.push({ x: air.x, z: air.z, color: "#9ad0ff", size: 4.5 });
     }
     this.markerCache = list;
+    this.markerCache.push(...this.remote.markers());
   }
 
   // ---------------------------------------------------------------- bookkeeping
@@ -984,6 +1076,7 @@ export class Game {
     }
     if (this.mode !== "onfoot" || this.dead) return;
 
+    this.foot.setEnvironment(!isLand(this.foot.x, this.foot.z), 0);
     const input = this.input.state;
     this.foot.update(
       dt,
@@ -1076,7 +1169,7 @@ export class Game {
     this.hud.showStart(false);
     this.hud.setVisible(true);
     this.touch.setVisible(this.isTouchDevice);
-    this.touch.setMode("car");
+    this.touch.setMode(this.mode === "driving" ? "car" : "foot");
     this.canvas.focus();
     if (this.hdrFallback) this.hud.toast("This GPU has no float render targets: HDR 64-bit buffer unavailable");
   }
@@ -1115,7 +1208,7 @@ export class Game {
   }
 
   private cycleCamera(): void {
-    if (this.state === "menu" || this.uiLock) return;
+    if ((this.state === "menu" || this.state === "lobby") || this.uiLock) return;
     const order: CameraMode[] = this.mode === "driving" ? ["third", "first", "free"] : ["third", "free"];
     const index = order.indexOf(this.cameraController.mode);
     const next = order[(index + 1) % order.length];
@@ -1134,7 +1227,7 @@ export class Game {
   }
 
   private beginOnFoot(): void {
-    this.footCamera.reset();
+    this.footCamera.reset(this.camYaw);
     this.setPlayMode("onfoot");
     this.lastIntersection = -1;
     if (this.cameraController.mode === "first") {
@@ -1329,7 +1422,7 @@ export class Game {
 
   /** Reset: the vehicle goes back to the nearest road, the pedestrian returns to the spawn point. */
   private resetPlayer(): void {
-    if (this.state === "menu" || this.dead || this.uiLock || this.transition) return;
+    if ((this.state === "menu" || this.state === "lobby") || this.dead || this.uiLock || this.transition) return;
     if (this.mode === "onfoot") {
       if (this.ragHandle >= 0) this.standUp();
       const spawn = this.world.spawn;
@@ -1406,6 +1499,7 @@ export class Game {
       }
       this.owned.add(vehicle);
       this.humans.setColors(this.charSlot + i, def.colors.shirt, def.colors.skin, def.colors.pants);
+      this.humans.setLook(this.charSlot + i, def.look);
       this.chars.push({
         def,
         money: def.startMoney,
@@ -1516,6 +1610,7 @@ export class Game {
     this.money = next.money;
     Object.assign(PLAYER_COLORS, next.def.colors);
     this.humans.setColors(0, next.def.colors.shirt, next.def.colors.skin, next.def.colors.pants);
+    this.humans.setLook(0, next.def.look);
     this.foot.place(next.x, next.z, next.yaw);
     this.setPlayMode(next.mode);
     this.seenImpact = this.vehicle.physics.state.impactSerial;
@@ -1584,6 +1679,7 @@ export class Game {
 
     if (isLand(x, z)) {
       this.waterTime = 0;
+      this.swimWarn = 0;
       this.safeTimer -= dt;
       if (this.safeTimer <= 0 && isLand(x, z, 8) && (!driving || s.speed < 60)) {
         this.safeTimer = 0.5;
@@ -1594,13 +1690,22 @@ export class Game {
       return;
     }
 
-    this.waterTime += dt;
-    if (driving) {
-      const k = Math.exp(-1.8 * dt);
-      s.velX *= k;
-      s.velZ *= k;
+    if (!driving) {
+      this.waterTime = 0;
+      if (distanceToLand(x, z) > 150) {
+        this.swimWarn += dt;
+        if (this.swimWarn >= 1) {
+          this.swimWarn = 0;
+          this.hud.toast("You are too far from shore - swim back!");
+          this.damage(5, "drowned");
+        }
+      } else {
+        this.swimWarn = 0;
+      }
+      return;
     }
-    if (this.waterTime < (driving ? 1.4 : 0.9)) return;
+
+    // vehicle in the sea: keep the existing sinking and recovery code below this line
 
     this.waterTime = 0;
     if (driving) {
@@ -1890,11 +1995,396 @@ export class Game {
     }, 320);
   }
 
+  // ---------------------------------------------------------------- menu, lobby, save files
+
+  private notify(text: string): void {
+    if (this.state === "playing" || this.state === "paused") {
+      this.hud.toast(text);
+    } else {
+      this.menu.setNote(text);
+      this.menu.setLobbyNote(text);
+    }
+  }
+
+  private refreshLobby(): void {
+    const d = this.save.data;
+    const selected = avatarById(d.avatar);
+    this.menu.renderLobby({
+      coins: d.coins,
+      name: d.name,
+      selectedName: d.name.trim() || selected.name,
+      avatars: AVATARS.map((a) => ({
+        id: a.id,
+        name: a.name,
+        role: a.role,
+        price: a.price,
+        owned: d.avatars.includes(a.id),
+        selected: a.id === d.avatar,
+        color: a.color,
+      })),
+    });
+    this.lobby.setAvatar(selected);
+  }
+
+  private beginLobby(): void {
+    this.state = "lobby";
+    this.pendingNew = false;
+    this.menu.hideMenu();
+    this.menu.showLobby();
+    this.refreshLobby();
+    this.lobby.resize(window.innerWidth / window.innerHeight);
+  }
+
+  private menuLoad(): void {
+    const data = this.save.data;
+    if (!data.started) return;
+    if (data.seed !== readSeed()) {
+      writeSeed(data.seed);
+      setBootIntent("load");
+      this.menu.setNote("Rebuilding your world...");
+      window.setTimeout(() => window.location.reload(), 150);
+      return;
+    }
+    this.missions.setCompleted(data.completed);
+    this.restoreCharacters(data);
+    this.beginLobby();
+  }
+
+  private menuSingle(): void {
+    if (!this.save.data.started) {
+      this.save.data.seed = readSeed();
+      this.beginLobby();
+      return;
+    }
+    if (!this.pendingNew) {
+      this.pendingNew = true;
+      this.menu.setNote("This replaces your saved world (characters and coins are kept). Tap Single Player again to confirm.");
+      return;
+    }
+    this.pendingNew = false;
+    const seed = 1 + Math.floor(Math.random() * 2147483000);
+    this.save.resetWorld(seed);
+    writeSeed(seed);
+    setBootIntent("lobby");
+    this.menu.setNote("Generating a new world...");
+    window.setTimeout(() => window.location.reload(), 200);
+  }
+
+  private applyLooks(): void {
+    const active = this.chars[this.active];
+    for (let i = 0; i < this.chars.length; i++) {
+      const def = this.chars[i].def;
+      this.humans.setColors(this.charSlot + i, def.colors.shirt, def.colors.skin, def.colors.pants);
+      this.humans.setLook(this.charSlot + i, def.look);
+    }
+    this.humans.setColors(0, active.def.colors.shirt, active.def.colors.skin, active.def.colors.pants);
+    this.humans.setLook(0, active.def.look);
+    this.hud.setCharacter(active.def.name);
+  }
+
+  private pickAvatar(id: string): void {
+    const d = this.save.data;
+    if (!d.avatars.includes(id)) return;
+    d.avatar = id;
+    this.save.save();
+    this.syncProfile();
+    this.refreshLobby();
+  }
+
+  private buyAvatar(id: string): void {
+    const d = this.save.data;
+    const avatar = avatarById(id);
+    if (d.avatars.includes(id)) return;
+    if (d.coins < avatar.price) {
+      this.menu.setLobbyNote(`Not enough coins for ${avatar.name}`);
+      return;
+    }
+    d.coins -= avatar.price;
+    d.avatars.push(id);
+    d.avatar = id;
+    this.save.save();
+    this.menu.setLobbyNote(`${avatar.name} unlocked`);
+    this.syncProfile();
+    this.refreshLobby();
+  }
+
+  private setPlayerName(name: string): void {
+    this.save.data.name = name.slice(0, 16);
+    this.save.save();
+    const selected = avatarById(this.save.data.avatar);
+    this.syncProfile();
+    this.menu.renderLobby({
+      coins: this.save.data.coins,
+      name: this.save.data.name,
+      selectedName: this.save.data.name.trim() || selected.name,
+      avatars: AVATARS.map((a) => ({
+        id: a.id,
+        name: a.name,
+        role: a.role,
+        price: a.price,
+        owned: this.save.data.avatars.includes(a.id),
+        selected: a.id === this.save.data.avatar,
+        color: a.color,
+      })),
+    });
+  }
+
+  private async exportNow(): Promise<void> {
+    if (this.exportBusy) return;
+    this.exportBusy = true;
+    try {
+      if (this.state === "playing" || this.state === "paused") this.persist();
+      const result = await exportSave(this.save.data);
+      if (result.method === "cancelled") return;
+      if (result.method === "share") this.notify("Pick Files and then Documents in the share sheet to keep your save");
+      else if (result.method === "download") this.notify("Save stored in your Downloads folder");
+      else this.notify(`Saved ${result.name}`);
+    } finally {
+      this.exportBusy = false;
+    }
+  }
+
+  private async importFile(file: File): Promise<void> {
+    const parsed = parseSaveFile(await file.text());
+    if (!parsed) {
+      this.menu.setNote("That file is not a valid NEXORA DRIVE save.");
+      return;
+    }
+    this.save.data = parsed;
+    this.save.save();
+    this.refreshMenu();
+    this.menu.setNote("Save imported. Tap Load to continue.");
+  }
+
+  private updateRipple(): void {
+    const swimming = this.mode === "onfoot" && !this.dead && !isLand(this.foot.x, this.foot.z);
+    this.ripple.visible = swimming;
+    if (!swimming) return;
+    const pulse = 1 + 0.25 * Math.sin(this.clock * 5);
+    this.ripple.position.set(this.foot.x, -2.55, this.foot.z);
+    this.ripple.scale.set(pulse, 1, pulse);
+  }
+
+  // ---------------------------------------------------------------- multiplayer
+
+  private async mpCreate(rawName: string, room: string, max: number): Promise<void> {
+    const name = rawName.trim().slice(0, 16);
+    if (!isNetConfigured()) {
+      this.mp.setNote("Multiplayer is not configured yet (Supabase keys are missing).");
+      return;
+    }
+    if (!name) {
+      this.mp.setNote("Enter your name first.");
+      return;
+    }
+    this.save.data.name = name;
+    this.save.save();
+    this.mp.setBusy(true, "Creating room...");
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const session = await openSession({
+          role: "create",
+          code: makeRoomCode(),
+          name,
+          avatar: this.save.data.avatar,
+          room: room.trim().slice(0, 20) || `${name}'s room`,
+          max: Math.min(6, Math.max(2, Math.floor(max))),
+          seed: readSeed(),
+        });
+        this.mp.setBusy(false, "");
+        this.attachSession(session);
+        this.beginLobby();
+        return;
+      } catch (error) {
+        if (error instanceof NetError && error.code === "in-use") continue;
+        this.mp.setBusy(false, error instanceof Error ? error.message : String(error));
+        return;
+      }
+    }
+    this.mp.setBusy(false, "Could not find a free room code, please try again.");
+  }
+
+  private async mpJoin(rawName: string, rawCode: string): Promise<void> {
+    const name = rawName.trim().slice(0, 16);
+    const code = normalizeCode(rawCode);
+    if (!isNetConfigured()) {
+      this.mp.setNote("Multiplayer is not configured yet (Supabase keys are missing).");
+      return;
+    }
+    if (!name) {
+      this.mp.setNote("Enter your name first.");
+      return;
+    }
+    if (code.length !== 5) {
+      this.mp.setNote("A room code has 5 characters.");
+      return;
+    }
+    this.save.data.name = name;
+    this.save.save();
+    this.mp.setBusy(true, "Joining room...");
+    try {
+      const session = await openSession({ role: "join", code, name, avatar: this.save.data.avatar });
+      if (session.room.seed !== readSeed()) {
+        session.leave();
+        writeSeed(session.room.seed);
+        setPendingJoin({ code, name });
+        this.mp.setBusy(true, "Loading the room's world...");
+        window.setTimeout(() => window.location.reload(), 250);
+        return;
+      }
+      this.mp.setBusy(false, "");
+      this.attachSession(session);
+      this.beginLobby();
+    } catch (error) {
+      this.mp.setBusy(false, error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  private attachSession(session: NetSession): void {
+    this.net = session;
+    session.onPlayers = (players, joined, left) => {
+      this.remote.sync(players, session.id);
+      for (const p of joined) if (p.id !== session.id) this.notify(`${p.name} joined`);
+      for (const p of left) if (p.id !== session.id) this.notify(`${p.name} left`);
+      this.updateRoomLabel();
+    };
+    session.onState = (state) => this.remote.applyState(state);
+    session.onClosed = (reason) => this.leaveRoom(reason);
+    this.remote.sync(session.playerList(), session.id);
+    this.updateRoomLabel();
+  }
+
+  private leaveRoom(reason: string): void {
+    const session = this.net;
+    this.net = null;
+    if (session) session.leave();
+    this.remote.clear();
+    document.getElementById("hud-room")?.classList.add("hidden");
+    document.getElementById("lobby-room")?.classList.add("hidden");
+    this.hud.showPause(false);
+    this.hud.setVisible(false);
+    this.touch.setVisible(false);
+    this.menu.hideLobby();
+    this.state = "menu";
+    this.refreshMenu();
+    if (reason) this.menu.setNote(reason);
+  }
+
+  private updateRoomLabel(): void {
+    const session = this.net;
+    if (!session) return;
+    const text = `ROOM ${session.code} - ${session.players.size}/${session.room.max}`;
+    for (const id of ["hud-room", "lobby-room"]) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      el.textContent = text;
+      el.classList.remove("hidden");
+    }
+  }
+
+  private syncProfile(): void {
+    if (!this.net) return;
+    const d = this.save.data;
+    this.net.setProfile(d.name.trim() || avatarById(d.avatar).name, d.avatar);
+  }
+
+  private sendAway(): void {
+    this.net?.sendState({ m: 2, x: 0, z: 0, yaw: 0, sp: 0, v: "", sw: 0, st: 0, n: 0 });
+  }
+
+  private pumpNet(dt: number): void {
+    const session = this.net;
+    if (!session || (this.state !== "playing" && this.state !== "paused")) return;
+    this.netTimer += dt;
+    if (this.netTimer < 0.125) return;
+    this.netTimer = 0;
+
+    const driving = this.mode === "driving";
+    const s = this.vehicle.physics.state;
+    const r1 = (n: number): number => Math.round(n * 10) / 10;
+    const r2 = (n: number): number => Math.round(n * 100) / 100;
+    const r3 = (n: number): number => Math.round(n * 1000) / 1000;
+    session.sendState({
+      m: driving ? 0 : 1,
+      x: r2(driving ? s.x : this.foot.x),
+      z: r2(driving ? s.z : this.foot.z),
+      yaw: r3(driving ? s.yaw : this.foot.yaw),
+      sp: r1(driving ? s.forwardSpeed : this.foot.speed),
+      v: this.vehicle.spec.id,
+      sw: !driving && this.foot.swimming ? 1 : 0,
+      st: driving ? r2(s.steerInput) : 0,
+      n: driving && s.nitroActive ? 1 : 0,
+    });
+  }
+
+  private refreshMenu(): void {
+    const d = this.save.data;
+    const money = d.characters[d.active]?.money ?? d.money;
+    const info = d.started ? `$${money} - ${d.completed.length} jobs` : "";
+
+    this.menu.showMenu(d.started, info);
+    this.mp.reset();
+    this.mp.prefill(d.name);
+  }
+
+
+  private lobbyBack(): void {
+    if (this.net) {
+      this.leaveRoom("");
+      return;
+    }
+
+    this.menu.hideLobby();
+    this.state = "menu";
+    this.refreshMenu();
+  }
+
+
+  private lobbyPlay(): void {
+    const d = this.save.data;
+    const avatar = avatarById(d.avatar);
+    const first = this.chars[0];
+
+    first.def = {
+      ...first.def,
+      name: d.name.trim() || avatar.name,
+      colors: { ...avatar.colors },
+      look: avatar.look,
+    };
+
+    this.applyLooks();
+
+    if (!this.net) {
+      d.started = true;
+      d.seed = readSeed();
+    }
+
+    this.menu.hideLobby();
+    this.startPlaying();
+    this.persist();
+  }
+
+
+  private exitToLobby(): void {
+    this.persist();
+    this.sendAway();
+
+    this.hud.showPause(false);
+    this.hud.setVisible(false);
+    this.touch.setVisible(false);
+
+    this.state = "lobby";
+    this.menu.showLobby();
+    this.refreshLobby();
+    this.lobby.resize(window.innerWidth / window.innerHeight);
+  }
+
   private readonly onResize = (): void => {
     if (this.pipeline) this.pipeline.resize();
     else this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.cameraController.resize(window.innerWidth / window.innerHeight);
     if (this.fullMap.isOpen) this.fullMap.open();
+    this.lobby.resize(window.innerWidth / window.innerHeight);
   };
 
   private readonly onVisibility = (): void => {

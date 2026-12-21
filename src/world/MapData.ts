@@ -73,3 +73,15 @@ export function isLand(x: number, z: number, margin = 0): boolean {
   if (x > BRIDGE_X1 - 6 && x < BRIDGE_X2 + 6 && Math.abs(z) < 14 - margin) return true;
   return false;
 }
+
+function rectDistance(x: number, z: number, minX: number, maxX: number, minZ: number, maxZ: number): number {
+  const dx = Math.max(minX - x, 0, x - maxX);
+  const dz = Math.max(minZ - z, 0, z - maxZ);
+  return Math.hypot(dx, dz);
+}
+
+export function distanceToLand(x: number, z: number): number {
+  let best = Infinity;
+  for (const r of LAND_RECTS) best = Math.min(best, rectDistance(x, z, r.minX, r.maxX, r.minZ, r.maxZ));
+  return best;
+}

@@ -3,8 +3,29 @@
 Browser-based 3D open-world racing game. Three.js + TypeScript + Vite.
 
 <div align="center">
+    ```
+    📁 Project/
+        ├── 📁 public/
+        │   ├── 📄 favicon.ico
+        │   └── 📄 index.html
+        ├── 📁 src/
+        │   ├── 📁 components/
+        │   │   ├── ⚛️ Button.tsx
+        │   │   ├── ⚛️ Card.jsx
+        │   │   └── 🎨 styles.css
+        │   ├── ⚛️ App.tsx
+        │   └── 🟨 index.js
+        ├── 🔢 package.json
+        ├── 📄 README.md
+        └── 🔢 tsconfig.json
+
+    ```
+</div>
+
+<div align="center">
     [![PLAY](https://img.shields.io/badge/PLAY-Nexora%20Drive-brightgreen?style=plastic&logo=netlify)](https://nexora-drive.netlify.app) [![PLAY](https://img.shields.io/badge/PLAY-Nexora%20Drive-brightgreen?style=plastic&logo=cloudflared)](https://nexora-drive.nexora-drive.workers.dev)
 </div>
+
 ## Play
 
 Play my game on [Nexora Drive](https://nexora-drive.netlify.app) and [Cloudflared Nexora-Drive](https://nexora-drive.nexora-drive.workers.dev)
@@ -29,6 +50,12 @@ Or just run this one line of code:
 ```Bash
 curl https://github.com/hastagaming/Nexora-Drive | bash run
 ```
+
+## Build Status
+
+<div align="center">
+    [![Netlify Status](https://api.netlify.com/api/v1/badges/d1b16748-de43-40b6-88d6-f1e959861d6c/deploy-status)](https://app.netlify.com/projects/nexora-drive/deploys)
+</div>
 
 ## Controls (desktop)
 

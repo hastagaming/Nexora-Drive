@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { BoxCollider } from "../vehicle/VehiclePhysics";
 import { CITY_GATES, GATE_HALF } from "./MapData";
+import { readSeed } from "../config/GameConfig";
 import { isReservedLot } from "./Landmarks";
 import { clamp, createRng } from "../utils/MathUtils";
 import { NODE_COUNT, NODE_SPACING, ROAD_HALF_WIDTH, nodeCoord } from "./RoadNetwork";
@@ -427,7 +428,7 @@ export class World {
   private lampPools: THREE.InstancedMesh | null = null;
   private readonly sunDir = new THREE.Vector3(0, 1, 0.4).normalize();
   private readonly current = mkState(0x000000, 0x000000, 0xffffff, 0, 0, 0x000000, 0x000000, 0);
-  private readonly rng = createRng(20240611);
+  private readonly rng = createRng((20240611 ^ readSeed()) >>> 0);
 
   constructor(
     private readonly scene: THREE.Scene,
