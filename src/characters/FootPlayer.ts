@@ -2,6 +2,7 @@ import type { Vehicle } from "../vehicle/Vehicle";
 import type { BoxCollider } from "../vehicle/VehiclePhysics";
 import { dampAngle } from "../utils/MathUtils";
 import type { HumanRenderer } from "./HumanRenderer";
+import { terrainHeight } from "../world/Terrain";
 
 
 const RADIUS = 0.35;
@@ -35,7 +36,7 @@ export class FootPlayer {
     this.z = z;
     this.yaw = yaw;
     this.speed = 0;
-    this.y = 0;
+    this.y = terrainHeight(x, z);
     this.swimming = false;
     this.swimBlend = 0;
   }

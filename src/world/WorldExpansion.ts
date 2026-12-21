@@ -327,7 +327,7 @@ export class WorldExpansion {
       tex.needsUpdate = true;
       const top = new THREE.MeshStandardMaterial({ map: tex, roughness: 1 });
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 8, d), [side, side, top, side, side, side]);
-      mesh.position.set((r.minX + r.maxX) / 2, -4.04, (r.minZ + r.maxZ) / 2);
+      mesh.position.set((r.minX + r.maxX) / 2, -4.1, (r.minZ + r.maxZ) / 2);
       mesh.receiveShadow = true;
       this.scene.add(mesh);
     }

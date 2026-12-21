@@ -4,6 +4,8 @@ import type { BoxCollider, DriveInput, Tuning, VehiclePhysics } from "./VehicleP
 import { buildTankModel } from "./TankModel";
 import { ArcadeVehiclePhysics } from "./VehiclePhysics";
 import { clamp, wrapAngle } from "../utils/MathUtils";
+import { sampleSlope, terrainHeight } from "../world/Terrain";
+import type { Slope } from "../world/Terrain";
 
 interface WheelRig {
   pivot: THREE.Group;
@@ -12,6 +14,7 @@ interface WheelRig {
 }
 
 type Point = [number, number];
+const SLOPE: Slope = { forward: 0, left: 0 };
 
 const DRIVER_SHIRTS = [0xd94f4f, 0x3a7bd5, 0x3fa66b, 0xe8c547, 0x8e5bd9, 0xf2f2f2, 0xe07b39];
 const DRIVER_SKINS = [0xe0b48f, 0xc68c5f, 0x8d5a3b, 0xf1cfae];
@@ -72,6 +75,8 @@ export class Vehicle {
   private seenImpact = 0;
   private nightLevel = 0;
   private tailValue = -1;
+  private groundTiltX = 0;
+  private groundTiltZ = 0;
 
   constructor(
     readonly spec: VehicleSpec,
@@ -109,8 +114,20 @@ export class Vehicle {
     const x = s.prevX + (s.x - s.prevX) * alpha;
     const z = s.prevZ + (s.z - s.prevZ) * alpha;
     const yaw = s.prevYaw + wrapAngle(s.yaw - s.prevYaw) * alpha;
-    this.group.position.set(x, 0, z);
-    this.group.rotation.y = yaw;
+    const ground = terrainHeight(x, z);
+
+    sampleSlope(x, z, yaw, SLOPE);
+
+    const tiltX = -Math.atan(SLOPE.forward);
+    const tiltZ = Math.atan(SLOPE.left);
+    const blend = dt > 0 ? 1 - Math.exp(-14 * dt) : 1;
+
+    this.groundTiltX += (tiltX - this.groundTiltX) * blend;
+    this.groundTiltZ += (tiltZ - this.groundTiltZ) * blend;
+
+    this.group.position.set(x, ground, z);
+    this.group.rotation.order = "YXZ";
+    this.group.rotation.set(this.groundTiltX, yaw, this.groundTiltZ);
 
     if (dt > 0) {
       const sdt = Math.min(dt, 0.033);

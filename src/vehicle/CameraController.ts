@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Vehicle } from "./Vehicle";
 import type { BoxCollider } from "./VehiclePhysics";
 import { clamp, damp, dampAngle } from "../utils/MathUtils";
+import { terrainHeight } from "../world/Terrain";
 
 export type CameraMode = "third" | "first" | "free";
 
@@ -136,9 +137,11 @@ export class CameraController {
     this.freePos.x += (fx * move + lx * input.steer) * speed * dt;
     this.freePos.y += fy * move * speed * dt;
     this.freePos.z += (fz * move + lz * input.steer) * speed * dt;
-    this.freePos.x = clamp(this.freePos.x, -1000, 1000);
-    this.freePos.z = clamp(this.freePos.z, -1000, 1000);
-    this.freePos.y = clamp(this.freePos.y, 0.7, 600);
+    const freeFloor = terrainHeight(this.freePos.x, this.freePos.z) + 0.7;
+
+    this.freePos.x = clamp(this.freePos.x, -3100, 3100);
+    this.freePos.z = clamp(this.freePos.z, -2700, 2900);
+    this.freePos.y = clamp(this.freePos.y, freeFloor, 600);
 
     this.camera.position.copy(this.freePos);
     this.lookTarget.set(this.freePos.x + fx, this.freePos.y + fy, this.freePos.z + fz);
@@ -208,8 +211,8 @@ export class CameraController {
       this.offset.lerp(this.desiredOffset, 1 - Math.exp(-10 * dt));
     }
 
-    this.focus.set(pos.x, 1.1, pos.z);
-    this.target.set(pos.x + this.offset.x, this.offset.y, pos.z + this.offset.z);
+    this.focus.set(pos.x, pos.y + 1.1, pos.z);
+    this.target.set(pos.x + this.offset.x, pos.y + this.offset.y, pos.z + this.offset.z);
 
     let hitT = 1;
     for (let i = 1; i <= 10; i++) {
@@ -227,6 +230,10 @@ export class CameraController {
       this.focus.z + (this.target.z - this.focus.z) * hitT,
     );
 
+    const floor = terrainHeight(this.camera.position.x, this.camera.position.z) + 0.6;
+
+    if (this.camera.position.y < floor) this.camera.position.y = floor;
+
     const jitter = this.shake * 0.5 + (s.nitroActive ? 0.03 : 0);
     if (jitter > 0) {
       this.camera.position.x += (Math.random() - 0.5) * jitter;
@@ -235,7 +242,11 @@ export class CameraController {
 
     const orbit = clamp(Math.abs(this.userYaw) * 1.2 + Math.abs(this.userPitch) * 0.6, 0, 1);
     const ahead = 5 * (1 - orbit);
-    this.lookTarget.set(pos.x + Math.sin(this.chaseYaw) * ahead, 1.2, pos.z + Math.cos(this.chaseYaw) * ahead);
+    this.lookTarget.set(
+      pos.x + Math.sin(this.chaseYaw) * ahead,
+      pos.y + 1.2,
+      pos.z + Math.cos(this.chaseYaw) * ahead,
+    );
     this.camera.lookAt(this.lookTarget);
 
     this.setFov(60 + speed01 * 16 + (s.nitroActive ? 8 : 0), dt);

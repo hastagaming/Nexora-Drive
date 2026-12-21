@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { BoxCollider } from "../vehicle/VehiclePhysics";
 import { clamp, damp, dampAngle } from "../utils/MathUtils";
+import { terrainHeight } from "../world/Terrain";
 
 
 /**
@@ -115,6 +116,10 @@ export class OnFootCamera {
       baseY + 1.4 + (height - 1.4) * hitT,
       pz + (targetZ - pz) * hitT,
     );
+
+    const floor = terrainHeight(camera.position.x, camera.position.z) + 0.5;
+
+    if (camera.position.y < floor) camera.position.y = floor;
 
     this.look.set(px, baseY + 1.3, pz);
     camera.lookAt(this.look);

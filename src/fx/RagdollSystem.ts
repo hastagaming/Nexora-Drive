@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { BoxCollider } from "../vehicle/VehiclePhysics";
+import { terrainHeight } from "../world/Terrain";
 
 export interface BodyColors {
   shirt: number;
@@ -297,7 +298,8 @@ export class RagdollSystem {
       }
       for (let i = 0; i < POINT_COUNT; i++) {
         const o = i * 3;
-        if (pos[o + 1] < 0.06) pos[o + 1] = 0.06;
+        const floor = terrainHeight(pos[o], pos[o + 2]) + 0.06;
+        if (pos[o + 1] < floor) pos[o + 1] = floor;
         for (const c of this.local) {
           if (pos[o] > c.minX - 0.08 && pos[o] < c.maxX + 0.08 && pos[o + 2] > c.minZ - 0.08 && pos[o + 2] < c.maxZ + 0.08) {
             const dl = pos[o] - c.minX;

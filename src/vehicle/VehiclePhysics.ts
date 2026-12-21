@@ -1,4 +1,6 @@
 import type { VehicleSpec } from "./VehicleDatabase";
+import { sampleSlope } from "../world/Terrain";
+import type { Slope } from "../world/Terrain";
 import { clamp, wrapAngle } from "../utils/MathUtils";
 
 export interface BoxCollider {
@@ -70,6 +72,19 @@ const NITRO_RECHARGE = 9;
 const NITRO_RECHARGE_DELAY = 1.4;
 const NITRO_UNLOCK_FRACTION = 0.25;
 const COLLISION_RESTITUTION = 0.28;
+const HILL_GRAVITY = 9.8;
+const SLOPE: Slope = { forward: 0, left: 0 };
+
+
+/** Gentle slopes are ignored, so parked cars do not creep downhill. */
+function slopePull(value: number): number {
+  const dead = 0.08;
+
+  if (value > dead) return value - dead;
+  if (value < -dead) return value + dead;
+
+  return 0;
+}
 
 function createState(spec: VehicleSpec): VehicleState {
   return {
@@ -249,6 +264,12 @@ export class ArcadeVehiclePhysics implements VehiclePhysics {
       }
     }
     vF += accel * dt;
+
+    // ---- Hills: gravity pulls the car down the slope ----
+    sampleSlope(s.x, s.z, s.yaw, SLOPE);
+
+    vF -= HILL_GRAVITY * slopePull(SLOPE.forward) * dt;
+    vL -= HILL_GRAVITY * slopePull(SLOPE.left) * dt * 0.5;
 
     if (throttle < 0.01) {
       vF = decelerate(vF, (1.2 + 0.0008 * vF * vF) * dt);

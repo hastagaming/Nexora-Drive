@@ -63,6 +63,8 @@ import { NetError, isNetConfigured, makeRoomCode, normalizeCode, openSession } f
 import type { NetSession } from "../net/Net";
 import { CommunityUI } from "../ui/CommunityUI";
 import type { BootIntent } from "../config/GameConfig";
+import { Terrain, terrainHeight } from "../world/Terrain";
+import { Bigfoot } from "../world/Bigfoot";
 import type { InputAction } from "./InputManager";
 
 type GameState = "menu" | "lobby" | "playing" | "paused";
@@ -149,6 +151,8 @@ export class Game {
   private readonly peds: PedestrianManager;
   private readonly police: PoliceManager;
   private readonly foot = new FootPlayer();
+  private readonly terrain: Terrain;
+  private readonly bigfoot: Bigfoot;
 
   private readonly hudData: HudSnapshot = {
     speedKmh: 0,
@@ -243,6 +247,10 @@ export class Game {
     this.landmarks = new LandmarkBuilder(this.scene, this.world.colliders);
     this.expansion = new MapExpansion(this.scene, this.world.colliders);
     this.regions = new WorldExpansion(this.scene, this.world.colliders, this.rng);
+    this.terrain = new Terrain(this.scene, this.world.colliders, this.rng);
+    this.bigfoot = new Bigfoot(this.scene, () => {
+      this.hud.toast("Something huge is watching you from the hills...");
+    });
     this.signals = new TrafficSignals(this.scene, this.world.colliders);
     this.driverCtx = { field: this.field, signals: this.signals };
     this.props = new PropSystem(this.scene, this.rng);
@@ -685,6 +693,16 @@ export class Game {
     this.foot.draw(this.humans, 0);
     this.updateRipple();
     this.remote.update(dt);
+    if (this.state === "playing") {
+      const driving = this.mode === "driving";
+      const ps = this.vehicle.physics.state;
+
+      this.bigfoot.update(
+        dt,
+        driving ? ps.x : this.foot.x,
+        driving ? ps.z : this.foot.z,
+      );
+    }
     this.pumpNet(dt);
     this.drawInactive();
     if (this.transition) this.transition.draw(this.humans, 0);
@@ -1076,7 +1094,8 @@ export class Game {
     }
     if (this.mode !== "onfoot" || this.dead) return;
 
-    this.foot.setEnvironment(!isLand(this.foot.x, this.foot.z), 0);
+    const swimming = !isLand(this.foot.x, this.foot.z);
+    this.foot.setEnvironment(swimming, terrainHeight(this.foot.x, this.foot.z));
     const input = this.input.state;
     this.foot.update(
       dt,
